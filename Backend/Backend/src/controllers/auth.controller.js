@@ -1,12 +1,63 @@
+
 const userModel = require("../models/user.model")
 const bcrypt = require("bcryptjs")
 const jwt = require("jsonwebtoken")
-const tokenBlacklistModel = require("../models/blacklist.model")
+const crypto = require("crypto")
+
+const refreshTokenModel = require("../models/refreshToken.model")
+
+const {
+    generateAccessToken,
+    generateRefreshToken
+} = require("../utils/generateTokens")
+
+
+// Cookie configuration
+const cookieOptions = {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: process.env.NODE_ENV === "production" ? "none" : "lax"
+}
+
+
+// Hash refresh token before storing in database
+function hashToken(token) {
+
+    return crypto
+        .createHash("sha256")
+        .update(token)
+        .digest("hex")
+}
+
+
+// Generate and save tokens
+async function setAuthCookies(user, res) {
+
+    const accessToken = generateAccessToken(user)
+    const refreshToken = generateRefreshToken(user)
+
+    const tokenHash = hashToken(refreshToken)
+
+    await refreshTokenModel.create({
+        userId: user._id,
+        tokenHash,
+        expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000)
+    })
+
+    res.cookie("accessToken", accessToken, {
+        ...cookieOptions,
+        maxAge: 15 * 60 * 1000
+    })
+
+    res.cookie("refreshToken", refreshToken, {
+        ...cookieOptions,
+        maxAge: 30 * 24 * 60 * 60 * 1000
+    })
+}
+
 
 /**
- * @name registerUserController
- * @description register a new user, expects username, email and password in the request body
- * @access Public
+ * Register User
  */
 async function registerUserController(req, res) {
 
@@ -19,7 +70,7 @@ async function registerUserController(req, res) {
     }
 
     const isUserAlreadyExists = await userModel.findOne({
-        $or: [ { username }, { email } ]
+        $or: [{ username }, { email }]
     })
 
     if (isUserAlreadyExists) {
@@ -36,19 +87,7 @@ async function registerUserController(req, res) {
         password: hash
     })
 
-    const token = jwt.sign(
-        { id: user._id, username: user.username },
-        process.env.JWT_SECRET,
-        { expiresIn: "1d" }
-    )
-
-    res.cookie("token", token, {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: process.env.NODE_ENV === "production" ? "none" : "lax",
-    maxAge: 24 * 60 * 60 * 1000
-})
-
+    await setAuthCookies(user, res)
 
     res.status(201).json({
         message: "User registered successfully",
@@ -58,14 +97,11 @@ async function registerUserController(req, res) {
             email: user.email
         }
     })
-
 }
 
 
 /**
- * @name loginUserController
- * @description login a user, expects email and password in the request body
- * @access Public
+ * Login User
  */
 async function loginUserController(req, res) {
 
@@ -79,7 +115,10 @@ async function loginUserController(req, res) {
         })
     }
 
-    const isPasswordValid = await bcrypt.compare(password, user.password)
+    const isPasswordValid = await bcrypt.compare(
+        password,
+        user.password
+    )
 
     if (!isPasswordValid) {
         return res.status(400).json({
@@ -87,18 +126,7 @@ async function loginUserController(req, res) {
         })
     }
 
-    const token = jwt.sign(
-        { id: user._id, username: user.username },
-        process.env.JWT_SECRET,
-        { expiresIn: "1d" }
-    )
-
-    res.cookie("token", token, {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: process.env.NODE_ENV === "production" ? "none" : "lax",
-    maxAge: 24 * 60 * 60 * 1000
-})
+    await setAuthCookies(user, res)
 
     res.status(200).json({
         message: "User loggedIn successfully.",
@@ -112,38 +140,115 @@ async function loginUserController(req, res) {
 
 
 /**
- * @name logoutUserController
- * @description clear token from user cookie and add the token in blacklist
- * @access public
+ * Refresh Access Token
  */
-async function logoutUserController(req, res) {
-    const token = req.cookies.token
+async function refreshTokenController(req, res) {
 
-    if (token) {
-        await tokenBlacklistModel.create({ token })
+    const refreshToken = req.cookies.refreshToken
+
+    if (!refreshToken) {
+        return res.status(401).json({
+            message: "Refresh token not provided"
+        })
     }
 
-    res.clearCookie("token", {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: process.env.NODE_ENV === "production" ? "none" : "lax"
-})
+    try {
+
+        const decoded = jwt.verify(
+            refreshToken,
+            process.env.REFRESH_TOKEN_SECRET
+        )
+
+        const tokenHash = hashToken(refreshToken)
+
+        const existingToken = await refreshTokenModel.findOne({
+            userId: decoded.id,
+            tokenHash,
+            expiresAt: { $gt: new Date() }
+        })
+
+        if (!existingToken) {
+            return res.status(401).json({
+                message: "Invalid or expired refresh token"
+            })
+        }
+
+        const user = await userModel.findById(decoded.id)
+
+        if (!user) {
+            await refreshTokenModel.deleteOne({
+                _id: existingToken._id
+            })
+
+            return res.status(401).json({
+                message: "User not found"
+            })
+        }
+
+        // Revoke old refresh token
+        const deletedToken = await refreshTokenModel.deleteOne({
+            _id: existingToken._id
+        })
+
+        if (deletedToken.deletedCount !== 1) {
+            return res.status(401).json({
+                message: "Refresh token already used"
+            })
+        }
+
+        // Generate new access and refresh tokens
+        await setAuthCookies(user, res)
+
+        return res.status(200).json({
+            message: "Token refreshed successfully"
+        })
+
+    } catch (err) {
+
+        return res.status(401).json({
+            message: "Invalid or expired refresh token"
+        })
+    }
+}
+
+
+/**
+ * Logout User
+ */
+async function logoutUserController(req, res) {
+
+    const refreshToken = req.cookies.refreshToken
+
+    if (refreshToken) {
+
+        const tokenHash = hashToken(refreshToken)
+
+        await refreshTokenModel.deleteOne({
+            tokenHash
+        })
+    }
+
+    res.clearCookie("accessToken", cookieOptions)
+    res.clearCookie("refreshToken", cookieOptions)
 
     res.status(200).json({
         message: "User logged out successfully"
     })
 }
 
+
 /**
- * @name getMeController
- * @description get the current logged in user details.
- * @access private
+ * Get Current User
  */
 async function getMeController(req, res) {
 
     const user = await userModel.findById(req.user.id)
 
-
+    if (!user) {
+        return res.status(404).json({
+            message: "User not found"
+        })
+    }
 
     res.status(200).json({
         message: "User details fetched successfully",
@@ -153,14 +258,13 @@ async function getMeController(req, res) {
             email: user.email
         }
     })
-
 }
-
 
 
 module.exports = {
     registerUserController,
     loginUserController,
+    refreshTokenController,
     logoutUserController,
     getMeController
 }
