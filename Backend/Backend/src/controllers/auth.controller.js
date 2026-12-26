@@ -87,7 +87,7 @@ async function registerUserController(req, res) {
         password: hash
     })
 
-    await setAuthCookies(user, res)
+    
 
     res.status(201).json({
         message: "User registered successfully",

@@ -14,6 +14,10 @@ export async function register({ username, email, password }) {
 
 }
 
+export const refresh = async () => {
+  const response = await api.post("/api/auth/refresh", {});
+  return response.data;
+};
 
 export async function login({ email, password }) {
 

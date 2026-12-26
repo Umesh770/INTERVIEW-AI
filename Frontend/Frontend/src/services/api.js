@@ -26,7 +26,8 @@ api.interceptors.response.use(
             "/api/auth/login",
             "/api/auth/register",
             "/api/auth/refresh",
-            "/api/auth/logout"
+            "/api/auth/logout",
+              "/api/auth/get-me"
         ];
 
         if (
