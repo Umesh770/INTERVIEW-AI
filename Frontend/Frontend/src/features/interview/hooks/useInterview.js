@@ -27,7 +27,7 @@ export const useInterview = () => {
             setLoading(false)
         }
 
-        return response?.interviewReport
+        return response?.interviewReports ?? []
     }
 
     const getReportById = async (interviewId) => {
@@ -41,7 +41,7 @@ export const useInterview = () => {
         } finally {
             setLoading(false)
         }
-        return response.interviewReport
+       return response?.interviewReports ?? []
     }
 
     const getReports = async () => {
