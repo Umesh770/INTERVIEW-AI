@@ -241,7 +241,7 @@ async function logoutUserController(req, res) {
  * Get Current User
  */
 async function getMeController(req, res) {
-
+        res.set("Cache-Control", "no-store");
     const user = await userModel.findById(req.user.id)
 
     if (!user) {
