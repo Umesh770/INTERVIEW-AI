@@ -15,6 +15,7 @@ const Home = () => {
 
     const navigate = useNavigate()
 
+    // Logout
     const handleLogout = async () => {
         try {
             await logout()
@@ -26,14 +27,13 @@ const Home = () => {
 
     // Resume validation
     const handleResumeChange = (e) => {
-        const file = e.target.files[0]
+        const file = e.target.files?.[0]
 
         if (!file) {
             setResumeFile(null)
             return
         }
 
-        // Only PDF files are supported by the current backend
         const isPDF =
             file.type === "application/pdf" ||
             file.name.toLowerCase().endsWith(".pdf")
@@ -45,17 +45,16 @@ const Home = () => {
             return
         }
 
-        // Reject empty files
         if (file.size === 0) {
-            alert("The selected PDF file is empty. Please choose another file.")
+            alert("The selected PDF file is empty.")
             e.target.value = ""
             setResumeFile(null)
             return
         }
 
-        // Maximum file size: 5 MB
-        if (file.size > 5 * 1024 * 1024) {
-            alert("File size must be less than 5MB.")
+        // Backend upload limit: 3 MB
+        if (file.size > 3 * 1024 * 1024) {
+            alert("Resume size must not exceed 3 MB.")
             e.target.value = ""
             setResumeFile(null)
             return
@@ -72,32 +71,44 @@ const Home = () => {
             return
         }
 
-        // Current backend requires an uploaded PDF
         if (!resumeFile) {
             alert("Please upload your resume in PDF format.")
             return
         }
 
         try {
-           const data = await generateReport({
-    jobDescription,
-    selfDescription,
-    resumeFile
-})
+            const data = await generateReport({
+                jobDescription,
+                selfDescription,
+                resumeFile
+            })
 
-console.log("Generated report object:", data)
-console.log("Generated report ID:", data?._id)
+            const reportId = data?._id
 
-if (data?._id) {
-    navigate(`/interview/${data._id}`)
-} else {
-    console.error("Report ID missing:", data)
-    alert("Report generated, but report ID could not be retrieved.")
-}
+            console.log("Generated report object:", data)
+            console.log("Generated report ID:", reportId)
+
+            if (
+                !reportId ||
+                !/^[a-f\d]{24}$/i.test(String(reportId))
+            ) {
+                throw new Error("Invalid report ID received from the server.")
+            }
+
+            navigate(`/interview/${reportId}`, {
+                replace: true
+            })
 
         } catch (error) {
-            console.error("Failed to generate interview report:", error)
-            alert("Something went wrong while generating your interview plan.")
+            console.error(
+                "Interview generation/navigation failed:",
+                error
+            )
+
+            alert(
+                error.message ||
+                "Failed to generate interview report. Please try again."
+            )
         }
     }
 
@@ -256,7 +267,7 @@ e.g. 'Senior Frontend Engineer at Google requires proficiency in React, TypeScri
                                 <p className='dropzone__subtitle'>
                                     {resumeFile
                                         ? `${(resumeFile.size / (1024 * 1024)).toFixed(2)} MB`
-                                        : "PDF only (Max 5MB)"
+                                        : "PDF only (Max 3MB)"
                                     }
                                 </p>
 

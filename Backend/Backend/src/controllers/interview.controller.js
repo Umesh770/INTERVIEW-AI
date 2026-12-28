@@ -72,11 +72,12 @@ async function generateInterViewReportController(req, res) {
             ...interviewReportByAi
         });
 
-        return res.status(201).json({
-            success: true,
-            message: "Interview report generated successfully.",
-            interviewReport
-        });
+       return res.status(201).json({
+    success: true,
+    message: "Interview report generated successfully.",
+    reportId: interviewReport._id.toString(),
+    interviewReport
+});
 
     } catch (error) {
         console.error("Interview generation failed:", error);
