@@ -56,7 +56,7 @@ export const useInterview = () => {
             setLoading(false)
         }
 
-        return response?.interviewReport ?? []
+        return response?.interviewReports ?? []
     }
 
     const getResumePdf = async (interviewReportId) => {

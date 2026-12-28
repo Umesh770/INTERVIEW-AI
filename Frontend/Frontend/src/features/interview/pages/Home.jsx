@@ -79,18 +79,21 @@ const Home = () => {
         }
 
         try {
-            const data = await generateReport({
-                jobDescription,
-                selfDescription,
-                resumeFile
-            })
+           const data = await generateReport({
+    jobDescription,
+    selfDescription,
+    resumeFile
+})
 
-            // Navigate only when report generation succeeds
-            if (data?._id) {
-                navigate(`/interview/${data._id}`)
-            } else {
-                alert("Failed to generate your interview plan. Please try again.")
-            }
+console.log("Generated report object:", data)
+console.log("Generated report ID:", data?._id)
+
+if (data?._id) {
+    navigate(`/interview/${data._id}`)
+} else {
+    console.error("Report ID missing:", data)
+    alert("Report generated, but report ID could not be retrieved.")
+}
 
         } catch (error) {
             console.error("Failed to generate interview report:", error)
