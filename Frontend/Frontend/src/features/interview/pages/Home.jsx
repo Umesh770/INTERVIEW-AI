@@ -448,9 +448,12 @@ e.g. 'Senior Frontend Engineer at Google requires proficiency in React, TypeScri
 
             </footer>
 
-            <button onClick={handleLogout}>
-                Logout
-            </button>
+            <button
+    className="logout-button"
+    onClick={handleLogout}
+>
+    Logout
+</button>
 
         </div>
     )
