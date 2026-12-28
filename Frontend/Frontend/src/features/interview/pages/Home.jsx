@@ -1,3 +1,4 @@
+
 import React, { useState } from 'react'
 import "../style/home.scss"
 import { useInterview } from '../hooks/useInterview.js'
@@ -6,18 +7,24 @@ import { logout } from "../../auth/services/auth.api"
 
 const Home = () => {
 
-    const { loading, generateReport, reports } = useInterview()
+    const { loading, generateReport, reports = [] } = useInterview()
 
     const [jobDescription, setJobDescription] = useState("")
     const [selfDescription, setSelfDescription] = useState("")
     const [resumeFile, setResumeFile] = useState(null)
 
     const navigate = useNavigate()
-    const handleLogout = async () => {
-    await logout()
-    navigate("/login")
-}
 
+    const handleLogout = async () => {
+        try {
+            await logout()
+            navigate("/login")
+        } catch (error) {
+            console.error("Logout failed:", error)
+        }
+    }
+
+    // Resume validation
     const handleResumeChange = (e) => {
         const file = e.target.files[0]
 
@@ -26,20 +33,27 @@ const Home = () => {
             return
         }
 
-        // Check file type
-        const allowedTypes = [
-            "application/pdf",
-            "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-        ]
+        // Only PDF files are supported by the current backend
+        const isPDF =
+            file.type === "application/pdf" ||
+            file.name.toLowerCase().endsWith(".pdf")
 
-        if (!allowedTypes.includes(file.type)) {
-            alert("Please upload only a PDF or DOCX file.")
+        if (!isPDF) {
+            alert("Please upload a PDF file only.")
             e.target.value = ""
             setResumeFile(null)
             return
         }
 
-        // Check file size - 5MB
+        // Reject empty files
+        if (file.size === 0) {
+            alert("The selected PDF file is empty. Please choose another file.")
+            e.target.value = ""
+            setResumeFile(null)
+            return
+        }
+
+        // Maximum file size: 5 MB
         if (file.size > 5 * 1024 * 1024) {
             alert("File size must be less than 5MB.")
             e.target.value = ""
@@ -50,35 +64,37 @@ const Home = () => {
         setResumeFile(file)
     }
 
+    // Generate interview report
     const handleGenerateReport = async () => {
 
-        // Job description is required
         if (!jobDescription.trim()) {
             alert("Please provide a job description.")
             return
         }
 
-        // Either resume OR self description is required
-        if (!resumeFile && !selfDescription.trim()) {
-            alert("Please upload a resume or provide a self-description.")
+        // Current backend requires an uploaded PDF
+        if (!resumeFile) {
+            alert("Please upload your resume in PDF format.")
             return
         }
 
         try {
-
             const data = await generateReport({
                 jobDescription,
                 selfDescription,
                 resumeFile
             })
 
-            // Don't navigate if API failed
-            if (data) {
+            // Navigate only when report generation succeeds
+            if (data?._id) {
                 navigate(`/interview/${data._id}`)
+            } else {
+                alert("Failed to generate your interview plan. Please try again.")
             }
 
         } catch (error) {
             console.error("Failed to generate interview report:", error)
+            alert("Something went wrong while generating your interview plan.")
         }
     }
 
@@ -105,7 +121,6 @@ const Home = () => {
                     to build a winning strategy.
                 </p>
             </header>
-
 
             {/* Main Card */}
             <div className='interview-card'>
@@ -150,7 +165,6 @@ const Home = () => {
 
                         </div>
 
-
                         <textarea
                             value={jobDescription}
                             onChange={(e) => setJobDescription(e.target.value)}
@@ -166,10 +180,8 @@ e.g. 'Senior Frontend Engineer at Google requires proficiency in React, TypeScri
 
                     </div>
 
-
                     {/* Vertical Divider */}
                     <div className='panel-divider' />
-
 
                     {/* RIGHT PANEL */}
                     <div className='panel panel--right'>
@@ -197,7 +209,6 @@ e.g. 'Senior Frontend Engineer at Google requires proficiency in React, TypeScri
 
                         </div>
 
-
                         {/* Upload Resume */}
                         <div className='upload-section'>
 
@@ -205,10 +216,9 @@ e.g. 'Senior Frontend Engineer at Google requires proficiency in React, TypeScri
                                 Upload Resume
 
                                 <span className='badge badge--best'>
-                                    Best Results
+                                    Required
                                 </span>
                             </label>
-
 
                             <label
                                 className='dropzone'
@@ -216,7 +226,6 @@ e.g. 'Senior Frontend Engineer at Google requires proficiency in React, TypeScri
                             >
 
                                 <span className='dropzone__icon'>
-
                                     <svg
                                         xmlns="http://www.w3.org/2000/svg"
                                         width="28"
@@ -232,36 +241,28 @@ e.g. 'Senior Frontend Engineer at Google requires proficiency in React, TypeScri
                                         <line x1="12" y1="12" x2="12" y2="21" />
                                         <path d="M20.39 18.39A5 5 0 0 0 18 9h-1.26A8 8 0 1 0 3 16.3" />
                                     </svg>
-
                                 </span>
 
-
                                 <p className='dropzone__title'>
-
                                     {resumeFile
                                         ? resumeFile.name
                                         : "Click to upload or drag & drop"
                                     }
-
                                 </p>
-
 
                                 <p className='dropzone__subtitle'>
-
                                     {resumeFile
                                         ? `${(resumeFile.size / (1024 * 1024)).toFixed(2)} MB`
-                                        : "PDF or DOCX (Max 5MB)"
+                                        : "PDF only (Max 5MB)"
                                     }
-
                                 </p>
-
 
                                 <input
                                     hidden
                                     type='file'
                                     id='resume'
                                     name='resume'
-                                    accept='.pdf,.docx'
+                                    accept='.pdf,application/pdf'
                                     onChange={handleResumeChange}
                                 />
 
@@ -269,23 +270,19 @@ e.g. 'Senior Frontend Engineer at Google requires proficiency in React, TypeScri
 
                         </div>
 
-
-                        {/* OR Divider */}
+                        {/* Optional Self Description */}
                         <div className='or-divider'>
-                            <span>OR</span>
+                            <span>OPTIONAL</span>
                         </div>
 
-
-                        {/* Self Description */}
                         <div className='self-description'>
 
                             <label
                                 className='section-label'
                                 htmlFor='selfDescription'
                             >
-                                Quick Self-Description
+                                Additional Self-Description
                             </label>
-
 
                             <textarea
                                 value={selfDescription}
@@ -293,17 +290,15 @@ e.g. 'Senior Frontend Engineer at Google requires proficiency in React, TypeScri
                                 id='selfDescription'
                                 name='selfDescription'
                                 className='panel__textarea panel__textarea--short'
-                                placeholder="Briefly describe your experience, key skills, and years of experience if you don't have a resume handy..."
+                                placeholder="Add information about your experience, key skills, projects, and achievements..."
                             />
 
                         </div>
-
 
                         {/* Info Box */}
                         <div className='info-box'>
 
                             <span className='info-box__icon'>
-
                                 <svg
                                     xmlns="http://www.w3.org/2000/svg"
                                     width="16"
@@ -334,15 +329,14 @@ e.g. 'Senior Frontend Engineer at Google requires proficiency in React, TypeScri
                                         stroke="#1a1f27"
                                         strokeWidth="2"
                                     />
-
                                 </svg>
-
                             </span>
 
                             <p>
-                                Either a <strong>Resume</strong> or a
-                                <strong> Self Description</strong> is required
-                                to generate a personalized plan.
+                                A <strong>PDF Resume</strong> and a
+                                <strong> Job Description</strong> are required.
+                                You can also provide additional information
+                                using the self-description field.
                             </p>
 
                         </div>
@@ -351,7 +345,6 @@ e.g. 'Senior Frontend Engineer at Google requires proficiency in React, TypeScri
 
                 </div>
 
-
                 {/* Card Footer */}
                 <div className='interview-card__footer'>
 
@@ -359,13 +352,11 @@ e.g. 'Senior Frontend Engineer at Google requires proficiency in React, TypeScri
                         AI-Powered Strategy Generation &bull; Approx 30s
                     </span>
 
-
                     <button
                         onClick={handleGenerateReport}
                         className='generate-btn'
                         disabled={loading}
                     >
-
                         <svg
                             xmlns="http://www.w3.org/2000/svg"
                             width="16"
@@ -384,9 +375,8 @@ e.g. 'Senior Frontend Engineer at Google requires proficiency in React, TypeScri
 
             </div>
 
-
             {/* Recent Reports */}
-            {reports.length > 0 && (
+            {(reports ?? []).length > 0 && (
 
                 <section className='recent-reports'>
 
@@ -394,7 +384,7 @@ e.g. 'Senior Frontend Engineer at Google requires proficiency in React, TypeScri
 
                     <ul className='reports-list'>
 
-                        {reports.map(report => (
+                        {(reports ?? []).map(report => (
 
                             <li
                                 key={report._id}
@@ -435,7 +425,6 @@ e.g. 'Senior Frontend Engineer at Google requires proficiency in React, TypeScri
 
             )}
 
-
             {/* Footer */}
             <footer className='page-footer'>
 
@@ -444,9 +433,10 @@ e.g. 'Senior Frontend Engineer at Google requires proficiency in React, TypeScri
                 <a href='#'>Help Center</a>
 
             </footer>
+
             <button onClick={handleLogout}>
-    Logout
-</button>
+                Logout
+            </button>
 
         </div>
     )
